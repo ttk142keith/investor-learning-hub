@@ -21,7 +21,8 @@ window.FIREBASE_CONFIG = {
 
   // Tăng mỗi khi sửa chữ trên màn đồng ý; mỗi hồ sơ lưu phiên bản người đó đã đồng ý.
   // 1.1 (30/11/2026): thêm dòng "Hiện cho người khác" (phố trực tuyến).
-  consentVersion: '1.1',
+  // 1.2 (30/11/2026): gộp 3 ô đồng ý thành 1 ô.
+  consentVersion: '1.2',
 
   // Hiện trên màn đồng ý. Điền trước khi mời người khác dùng.
   ownerName: 'Vincent Tran',               // họ và tên chủ trang

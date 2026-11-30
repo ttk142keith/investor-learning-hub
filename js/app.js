@@ -58,7 +58,7 @@ const App = (() => {
     $('#lgOwner').textContent = C.ownerName || '[Họ và tên chủ trang]';
     $('#lgEmail').textContent = C.contactEmail || '[email liên hệ]';
     $('#lgRegion').textContent = C.region || '[vùng lưu Firestore]';
-    const boxes = ['#lgTerms', '#lgPrivacy', '#lgTransfer'].map(s => $(s));
+    const boxes = [$('#lgAgree')];                 // một ô gộp: điều khoản + xử lý dữ liệu + chuyển ra nước ngoài (biên nhận ghi cả ba = true)
     const yearOk = () => { const y = +$('#lgYear').value, now = new Date().getFullYear(); return /^\d{4}$/.test($('#lgYear').value) && y > now - 120 && y <= now; };
     const check = () => { $('#lgErr').hidden = true; $('#lgGo').disabled = !(yearOk() && boxes.every(b => b.checked)); };
     $('#lgYear').oninput = check; boxes.forEach(b => { b.onchange = check; }); check();

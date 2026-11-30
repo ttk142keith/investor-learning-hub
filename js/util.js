@@ -1,6 +1,9 @@
 /* Tiện ích dùng chung */
 /* Đang chạy trên máy (nháy đúp index.html hoặc máy chủ thử localhost)? Chế độ thử chỉ có ở đây, không bao giờ trên bản đưa lên mạng */
-const LOCAL_DEV = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+/* Phiên bản xuất bản: tools/xuat-ban.ps1 gắn ?v=… vào mọi file trong index.html; các file nạp sau (content/*.js, cloud.js)
+   dùng cùng chuỗi này để trình duyệt không lấy file cũ trong bộ nhớ đệm sau khi cập nhật. Chạy trên máy: chuỗi rỗng. */
+const ASSET_V = (() => { try { return new URL(document.currentScript.src).search; } catch (e) { return ''; } })();
+const LOCAL_DEV =location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

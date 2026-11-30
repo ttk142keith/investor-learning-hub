@@ -4,7 +4,7 @@
    window.CloudLoad: Promise<Cloud|null>; app.js chờ nó trước khi chọn màn đầu. */
 const C = window.FIREBASE_CONFIG || {};
 window.CloudLoad = (C.apiKey && C.projectId && /^https?:$/.test(location.protocol))
-  ? import('./cloud.js').then(() => window.Cloud, e => {
+  ? import('./cloud.js' + new URL(import.meta.url).search).then(() => window.Cloud, e => {
       console.error(e);
       throw new Error('Không nạp được Firebase. Kiểm tra mạng, rồi tải lại trang.');
     })

@@ -69,7 +69,7 @@ function zoneOf(id, program) {
 function loadScript(src) {
   return new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = src; s.onload = res; s.onerror = () => rej(new Error('Không tải được ' + src));
+    s.src = src + ASSET_V; s.onload = res; s.onerror = () => rej(new Error('Không tải được ' + src));
     document.head.appendChild(s);
   });
 }

@@ -22,7 +22,8 @@ const Profile = (() => {
       '<label class="check"><input type="checkbox" id="pfDeclared"' + (p.declared ? ' checked' : '') + '> Tôi đã có chứng chỉ chuyên môn Cơ bản và Pháp luật (tắt lời nhắc học môn nền tảng; không cộng XP hay level)</label>' +
       '<div class="row"><button class="btn" id="pfExport">Xuất dữ liệu ra file</button><label class="btn">Nhập dữ liệu từ file<input type="file" id="pfImport" accept=".json" hidden></label></div>' +
       (App.cloud() ? '<h3>Tài khoản</h3><p class="small muted">Đăng nhập bằng Google: <b>' + esc(App.cloud().email()) + '</b>. Tiến độ được lưu lên máy chủ và học tiếp được trên máy khác.</p>' +
-        '<div class="row"><button class="btn" id="pfSignOut">Đăng xuất</button><button class="btn danger" id="pfDelete">Xoá tài khoản</button></div>' : '') +
+        '<div class="row"><button class="btn" id="pfSignOut">Đăng xuất</button><button class="btn danger" id="pfDelete">Xoá tài khoản</button>' +
+        (App.cloud().isAdmin() ? '<button class="btn primary" id="pfAdmin">Quản trị</button>' : '') + '</div>' : '') +
       (LOCAL_DEV ? '<details class="dev"><summary>Chế độ thử (chỉ để kiểm tra bản local)</summary><p class="small muted">Tự cộng tiến độ để xem nhanh các bậc, tầng và cổng CCHN. Kết quả thi tạo ra ở đây được đánh dấu "(thử)".</p><div class="row">' +
       '<button class="btn" data-dev="q40">+40 câu đúng mỗi môn</button><button class="btn" data-dev="cccm">Đạt kiểm tra 5 môn điều kiện</button>' +
       '<button class="btn" data-dev="cchn">Đạt 2 phần thi CCHN Môi giới</button><button class="btn" data-dev="cchnqlq">Đạt 2 phần thi CCHN QLQ</button>' +
@@ -48,6 +49,7 @@ const Profile = (() => {
     if ($('#pfSignOut')) {
       $('#pfSignOut').onclick = () => App.signOut().catch(e => toast('Chưa đăng xuất được: ' + esc(e.message), 'bad'));
       $('#pfDelete').onclick = () => { close(); App.deleteAccount(); };
+      if ($('#pfAdmin')) $('#pfAdmin').onclick = () => adminPanel();
     }
   }
   function drawAvatar() { const p = Store.state.profile, r = Game.rank(); stage.show(p.gender, r.idx, { variant: p.variant, outfit: r.outfit }); }
@@ -94,6 +96,48 @@ const Profile = (() => {
     }
     Content.subjects.forEach(s => Game.commitFloor(s.id));
     Store.save(true); App.afterDataChange(); open(); toast('Đã cập nhật tiến độ thử.');
+  }
+
+  /* ---------- Quản trị (chỉ email quản trị; luật máy chủ kiểm lại mọi thao tác) ---------- */
+  async function adminPanel() {
+    const C = App.cloud(), A = C.admin, me = C.uid();
+    if (stage) { stage.dispose(); stage = null; }
+    $('#panelBody').innerHTML = '<h2>Quản trị</h2><p class="muted">Đang tải…</p>';
+    $('#panel').hidden = false;
+    let d;
+    try { d = await A.overview(); }
+    catch (e) { $('#panelBody').innerHTML = '<h2>Quản trị</h2><p class="err">Không tải được: ' + esc(C.errorText(e)) + '</p><p class="small muted">Nếu báo "không có quyền": dán lại firebase/firestore.rules mới nhất vào Firebase Console → Firestore → Rules → Publish.</p>'; return; }
+    const day = s => s ? new Date(s).toLocaleDateString('vi-VN') : '—';
+    const nBan = d.users.filter(u => u.banned).length;
+    $('#panelBody').innerHTML = '<h2>Quản trị</h2>' +
+      '<div class="stats">' + [['Hồ sơ', fmt(d.count)], ['Bị chặn', fmt(nBan)], ['Đăng ký mới', d.signupOpen ? 'Đang mở' : 'Đang đóng']].map(([l, v]) => '<div class="stat"><small>' + l + '</small><b>' + v + '</b></div>').join('') + '</div>' +
+      '<div class="row"><button class="btn' + (d.signupOpen ? ' danger' : ' primary') + '" id="adSignup">' + (d.signupOpen ? 'Đóng đăng ký mới' : 'Mở lại đăng ký mới') + '</button><button class="btn" id="adReload">Tải lại</button></div>' +
+      '<p class="small muted"><b>Đóng đăng ký:</b> người đã có hồ sơ vẫn vào bình thường; tài khoản mới bị từ chối. <b>Chặn:</b> không vào được, không hiện trên phố. <b>Xoá dữ liệu:</b> xoá hồ sơ và tiến độ; người đó đăng nhập lại sẽ phải tạo hồ sơ mới (muốn ngăn hẳn thì Chặn). ' +
+      'Tài khoản đăng nhập (email) xem và xoá ở Firebase Console → Authentication → Users; cột Mã khớp với cột User UID ở đó.</p>' +
+      '<label class="fld">Tìm theo tên<input id="adFind" autocomplete="off"></label>' +
+      '<table class="tbl" id="adTbl"><tr><th>Tên</th><th>Mã</th><th>Tạo</th><th>Hoạt động</th><th></th></tr>' +
+      d.users.map(u => '<tr data-name="' + esc(fold(u.name)) + '"><td>' + esc(u.name) + (u.banned ? ' <span class="chip">Chặn</span>' : '') + (u.uid === me ? ' <span class="chip ok">Bạn</span>' : '') + '</td>' +
+        '<td class="small muted">' + esc(u.uid.slice(0, 6)) + '…</td><td class="small">' + day(u.createdAt) + '</td><td class="small">' + day(u.updatedAt) + '</td><td>' +
+        (u.uid === me ? '' : '<button class="btn" data-ban="' + esc(u.uid) + '" data-nm="' + esc(u.name) + '">' + (u.banned ? 'Bỏ chặn' : 'Chặn') + '</button>' +
+          (u.noProfile ? '' : ' <button class="btn danger" data-del="' + esc(u.uid) + '" data-nm="' + esc(u.name) + '">Xoá dữ liệu</button>')) +
+        '</td></tr>').join('') + '</table>' +
+      (d.count > d.users.filter(u => !u.noProfile).length ? '<p class="small muted">Đang hiện 300 hồ sơ mới nhất.</p>' : '');
+
+    const run = (p, ok) => p.then(() => { toast(ok); adminPanel(); }).catch(e => toast('Chưa làm được: ' + esc(C.errorText(e)), 'bad'));
+    $('#adReload').onclick = () => adminPanel();
+    $('#adSignup').onclick = () => run(A.setSignupOpen(!d.signupOpen), d.signupOpen ? 'Đã đóng đăng ký mới.' : 'Đã mở lại đăng ký mới.');
+    $('#adFind').oninput = e => { const q = fold(e.target.value.trim()); $$('#adTbl tr[data-name]').forEach(r => { r.hidden = !!q && r.dataset.name.indexOf(q) < 0; }); };
+    $$('[data-ban]').forEach(b => b.onclick = () => {
+      const u = d.users.find(x => x.uid === b.dataset.ban), nm = b.dataset.nm;
+      if (u.banned) { run(A.unban(u.uid), 'Đã bỏ chặn ' + esc(nm) + '.'); return; }
+      modal('<h2>Chặn ' + esc(nm) + '?</h2><p>Người này không vào được trang, không hiện trên phố. Dữ liệu vẫn giữ; bỏ chặn được bất cứ lúc nào.</p>',
+        [{ label: 'Không', primary: true }, { label: 'Chặn', onClick: () => run(A.ban(u.uid, nm), 'Đã chặn ' + esc(nm) + '.') }]);
+    });
+    $$('[data-del]').forEach(b => b.onclick = () => {
+      const nm = b.dataset.nm;
+      modal('<h2>Xoá dữ liệu của ' + esc(nm) + '?</h2><p>Hồ sơ, nhân vật, tiến độ và kết quả thi bị xoá ngay, <b>không khôi phục được</b>. Tài khoản đăng nhập Google vẫn còn trong Firebase Auth (xoá ở Console nếu muốn).</p>',
+        [{ label: 'Giữ lại', primary: true }, { label: 'Xoá dữ liệu', onClick: () => run(A.deleteData(b.dataset.del), 'Đã xoá dữ liệu của ' + esc(nm) + '.') }]);
+    });
   }
 
   /* Danh sách toà nhà: lối đi nhanh, dùng được bằng bàn phím */

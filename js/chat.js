@@ -56,6 +56,13 @@ const Chat = (() => {
     const p = Net.peers.get(pid); if (!p) return;
     if (withId === pid && !ended) { show(); return; }
     if (pendingTo === pid) { toast('Đang chờ ' + esc(p.name) + ' trả lời…'); return; }
+    if (Net.chatOff() && !p.bot) {                  // phố trực tuyến: chỉ lại gần, chưa có trò chuyện
+      City.walkToPeer(pid, (ok, why) => {
+        if (why === 'zone') toast(esc(p.name) + ' đang ở khu CCHN; cổng chưa mở với bạn.');
+        else if (ok) toast('Bạn đang đứng cạnh ' + esc(p.name) + '. Tính năng trò chuyện sẽ mở sau.');
+      });
+      return;
+    }
     City.walkToPeer(pid, (ok, why) => {
       if (why === 'zone') { toast(esc(p.name) + ' đang ở khu CCHN; cổng chưa mở với bạn.'); return; }
       if (!ok) { toast(esc(p.name) + ' đã đi chỗ khác. Lại gần rồi chạm lần nữa.'); return; }

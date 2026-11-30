@@ -14,18 +14,31 @@
 
    Đồng bộ: Store.save() ghi localStorage như cũ rồi gọi Cloud.queue(); tối đa 30 giây một lần
    (và khi ẩn/rời trang) chỉ gửi phần đã đổi (hồ sơ, hoặc từng môn) trong một lô ghi.
-   Mở app: bản trên máy chủ thắng. */
+   Mở app: bản trên máy chủ thắng.
+
+   Phố trực tuyến (Realtime Database, firebase/database.rules.json):
+     street/{uid}  n g v r o x z h s i t  (tên hiển thị, nhân vật, bậc, vị trí, đang ở phố/đang học, môn, thời điểm)
+   Chỉ gửi khi nhân vật đổi chỗ (tối đa 2 giây một lần); rời trang hoặc mất mạng thì máy chủ tự xoá.
+   Chỉ nhận 30 người hoạt động gần nhất để giữ dung lượng trong gói miễn phí.
+
+   Quản trị (chỉ email trong adminEmails; luật máy chủ kiểm lại): đếm, xem danh sách hồ sơ,
+   mở/đóng đăng ký mới (config/app.signupOpen), chặn (bans/{uid} ở cả Firestore và Realtime Database), xoá dữ liệu. */
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import {
   initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver,
   onAuthStateChanged, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signOut, deleteUser
 } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
 import {
-  initializeFirestore, doc, getDoc, getDocs, collection, writeBatch, serverTimestamp
+  initializeFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, collection, writeBatch, serverTimestamp,
+  query as fsQuery, orderBy, limit, getCountFromServer
 } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import {
+  getDatabase, ref, set, remove, onDisconnect, query, orderByChild, limitToLast,
+  onChildAdded, onChildChanged, onChildRemoved, onValue, serverTimestamp as rtdbNow
+} from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-database.js';
 
 const C = window.FIREBASE_CONFIG || {};
-const app = initializeApp({ apiKey: C.apiKey, authDomain: C.authDomain, projectId: C.projectId, appId: C.appId });
+const app = initializeApp({ apiKey: C.apiKey, authDomain: C.authDomain, projectId: C.projectId, appId: C.appId, databaseURL: C.databaseURL || undefined });
 // Không gắn popupRedirectResolver lúc khởi tạo: mã Google chỉ nạp khi bấm đăng nhập
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 auth.languageCode = 'vi';
@@ -166,6 +179,96 @@ async function discardNew() {
   catch (e) { await signOut(auth); uid = null; return false; }
 }
 
+/* ---------- Phố trực tuyến (Realtime Database) ---------- */
+let rtdb = null, myRef = null, streetOffs = [], lastStreet = null;
+const streetReady = () => !!(C.databaseURL && uid);
+/* Rút gọn trạng thái của Net (tên, nhân vật, vị trí…) thành bản ghi street/{uid} */
+function compact(s) {
+  const o = { n: String(s.name || '').slice(0, 24) || 'Người chơi', g: s.gender === 'f' ? 'f' : 'm', v: s.variant | 0, r: s.rank | 0,
+    x: +s.x || 0, z: +s.z || 0, h: +s.h || 0, s: s.scene === 'study' ? 'study' : 'map', t: rtdbNow() };
+  if (s.outfit === 'tvdt' || s.outfit === 'qlq') o.o = s.outfit;
+  if (o.s === 'study' && s.sid) o.i = String(s.sid).slice(0, 40);
+  return o;
+}
+function expand(v) {
+  return { name: v.n, gender: v.g, variant: v.v, rank: v.r, outfit: v.o || null, x: v.x, z: v.z, h: v.h, scene: v.s, sid: v.i || null };
+}
+async function streetJoin(onUpsert, onRemove) {
+  if (!streetReady()) return false;
+  rtdb = rtdb || getDatabase(app, C.databaseURL);
+  myRef = ref(rtdb, 'street/' + uid);
+  // Mỗi lần (kết nối lại) máy chủ: hẹn xoá bản ghi của mình khi mất kết nối, rồi gửi lại vị trí cuối
+  streetOffs.push(onValue(ref(rtdb, '.info/connected'), snap => {
+    if (snap.val() !== true || !myRef) return;
+    onDisconnect(myRef).remove().then(() => { if (lastStreet) set(myRef, Object.assign({}, lastStreet, { t: rtdbNow() })).catch(() => {}); });
+  }));
+  const q = query(ref(rtdb, 'street'), orderByChild('t'), limitToLast(30));
+  const up = s => { if (s.key !== uid && s.val()) onUpsert(s.key, expand(s.val())); };
+  const err = e => console.warn('Phố trực tuyến:', e && e.code);
+  streetOffs.push(onChildAdded(q, up, err), onChildChanged(q, up, err), onChildRemoved(q, s => onRemove(s.key), err));
+  return true;
+}
+function streetSend(s) {
+  if (!myRef) return;
+  lastStreet = compact(s);
+  set(myRef, lastStreet).catch(e => console.warn('Phố trực tuyến:', e && e.code));
+}
+async function streetLeave() {
+  streetOffs.forEach(f => { try { f(); } catch (e) { /* bỏ qua */ } }); streetOffs = [];
+  if (myRef) { const r = myRef; myRef = null; await remove(r).catch(() => {}); }
+}
+
+/* ---------- Chặn, đóng đăng ký ---------- */
+async function banned() {
+  if (!uid) return false;
+  try { return (await getDoc(doc(db, 'bans', uid))).exists(); } catch (e) { return false; }   // luật cũ chưa có bans: coi như không bị chặn
+}
+async function signupOpen() {
+  try { const s = await getDoc(doc(db, 'config', 'app')); return !s.exists() || s.data().signupOpen !== false; } catch (e) { return true; }
+}
+
+/* ---------- Quản trị (luật máy chủ chỉ cho email quản trị) ---------- */
+const isAdmin = () => {
+  const u = auth.currentUser; if (!u || !u.emailVerified) return false;
+  return (C.adminEmails || []).map(x => String(x).toLowerCase()).indexOf(String(u.email || '').toLowerCase()) >= 0;
+};
+const admin = {
+  async overview() {
+    const [cnt, list, bans, open] = await Promise.all([
+      getCountFromServer(collection(db, 'users')),
+      getDocs(fsQuery(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(300))),
+      getDocs(collection(db, 'bans')),
+      signupOpen()
+    ]);
+    const banned = {}; bans.forEach(b => { banned[b.id] = b.data(); });
+    const users = []; list.forEach(s => { const d = s.data(); users.push({ uid: s.id, name: d.name, createdAt: tsIso(d.createdAt), updatedAt: tsIso(d.updatedAt), banned: !!banned[s.id] }); });
+    // Người bị chặn đã xoá hồ sơ vẫn hiện trong danh sách chặn
+    Object.keys(banned).forEach(k => { if (!users.some(u => u.uid === k)) users.push({ uid: k, name: banned[k].name || '(đã xoá hồ sơ)', createdAt: null, updatedAt: null, banned: true, noProfile: true }); });
+    return { count: cnt.data().count, users, signupOpen: open };
+  },
+  async setSignupOpen(open) { await setDoc(doc(db, 'config', 'app'), { signupOpen: !!open, updatedAt: serverTimestamp() }); },
+  async ban(u, name) {
+    await setDoc(doc(db, 'bans', u), { name: String(name || '').slice(0, 24), at: serverTimestamp() });
+    if (C.databaseURL) {
+      rtdb = rtdb || getDatabase(app, C.databaseURL);
+      await set(ref(rtdb, 'bans/' + u), true);
+      await remove(ref(rtdb, 'street/' + u)).catch(() => {});
+    }
+  },
+  async unban(u) {
+    await deleteDoc(doc(db, 'bans', u));
+    if (C.databaseURL) { rtdb = rtdb || getDatabase(app, C.databaseURL); await remove(ref(rtdb, 'bans/' + u)); }
+  },
+  /* Xoá hồ sơ và tiến độ. Tài khoản đăng nhập Google (email) chỉ xoá được ở Firebase Console > Authentication > Users. */
+  async deleteData(u) {
+    const subs = await getDocs(collection(db, 'users', u, 'subjects'));
+    const b = writeBatch(db);
+    subs.forEach(s => b.delete(s.ref));
+    b.delete(doc(db, 'users', u));
+    await b.commit();
+  }
+};
+
 /* Lỗi Firebase → câu dễ hiểu */
 function errorText(e) {
   const c = (e && e.code) || '';
@@ -186,5 +289,7 @@ window.Cloud = {
   email: () => (auth.currentUser && auth.currentUser.email) || '',
   signInGoogle, load, create, errorText,
   startSync() { enabled = true; },
-  queue, flush, signOut: leave, deleteAccount, discardNew
+  queue, flush, signOut: leave, deleteAccount, discardNew,
+  banned, signupOpen, isAdmin, admin,
+  street: { ready: streetReady, join: streetJoin, send: streetSend, leave: streetLeave }
 };

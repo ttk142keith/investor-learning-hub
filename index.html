@@ -7,11 +7,11 @@
 <!-- Firebase (như app Sân 8): SDK từ www.gstatic.com/firebasejs; cửa sổ đăng nhập Google cần apis.google.com và khung
      <dự án>.firebaseapp.com; Auth gọi identitytoolkit, securetoken; Firestore gọi firestore.googleapis.com. Ngoài các mục đó vẫn chỉ 'self'.
      GitHub Pages không đặt được header, nên CSP nằm ở thẻ meta này (không có frame-ancestors). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; media-src 'self'; object-src 'none'; frame-src https://*.firebaseapp.com https://*.web.app https://accounts.google.com; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com https://*.firebasedatabase.app; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com wss://*.firebasedatabase.app https://*.firebasedatabase.app; media-src 'self'; object-src 'none'; frame-src https://*.firebaseapp.com https://*.web.app https://accounts.google.com; worker-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Game Investor</title>
-<link rel="stylesheet" href="css/app.css?v=20261130224622">
+<link rel="stylesheet" href="css/app.css?v=20261130230041">
 </head>
 <body class="giay"><!-- giay = màn học kiểu Trang giấy (xem cuối css/app.css) -->
 <div id="boot" class="boot"><div class="boot-card"><div class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></div><h1>Game Investor</h1><p id="bootMsg">Đang nạp thành phố…</p></div></div>
@@ -38,6 +38,7 @@
           <li><b>Chủ trang nhận:</b> địa chỉ email và mã tài khoản Google (tên và ảnh Google có trong vé đăng nhập nhưng không dùng, không lưu, không hiện cho ai); tên hiển thị bạn tự đặt; nhân vật; tiến độ học và kết quả thi. Không hỏi số điện thoại, giấy tờ.</li>
           <li><b>Để làm gì:</b> tạo và giữ tài khoản, lưu tiến độ, bảo vệ tài khoản, trả lời yêu cầu của bạn. Không bán dữ liệu, không quảng cáo, không dùng công cụ theo dõi.</li>
           <li><b>Lưu ở đâu:</b> Google Firebase (Google LLC, Hoa Kỳ): tài khoản đăng nhập lưu ở Hoa Kỳ, tiến độ lưu ở <span id="lgRegion"></span>.</li>
+          <li><b>Hiện cho người khác:</b> khi bạn đang mở trang, tên hiển thị, nhân vật, bậc và vị trí trên phố (đang ở phố hay đang học môn nào) hiện cho người khác đang online. Rời trang thì tự xoá, không lưu lại. Không hiện email.</li>
           <li><b>Giữ bao lâu:</b> tới khi bạn xoá tài khoản (nút "Xoá tài khoản" trong Nhà của bạn).</li>
           <li><b>Quyền của bạn:</b> xem, sửa, tải về, xoá dữ liệu; rút đồng ý (tức là xoá tài khoản); khiếu nại.</li>
         </ul>
@@ -134,22 +135,22 @@
 
 <!-- Đồ hoạ 3D tự vẽ (js/geometry.js), không cần thư viện ngoài nên chạy được khi không có mạng.
      Bản dùng three.js + khối vuông đã sao lưu ở D:\Claude\OnTapCccm\_Backup\onedrive\Game Investor\2026-11-16_ban-voxel-truoc-doi-do-hoa\ -->
-<script src="js/firebase-config.js?v=20261130224622"></script>
-<script type="module" src="js/cloud-boot.js?v=20261130224622"></script>
-<script src="js/util.js?v=20261130224622"></script>
-<script src="js/music.js?v=20261130224622"></script>
-<script src="js/content.js?v=20261130224622"></script>
-<script src="js/store.js?v=20261130224622"></script>
-<script src="js/rules.js?v=20261130224622"></script>
-<script src="js/geometry.js?v=20261130224622"></script>
-<script src="js/landmarks.js?v=20261130224622"></script>
-<script src="js/rooms.js?v=20261130224622"></script>
-<script src="js/avatar.js?v=20261130224622"></script>
-<script src="js/map3d.js?v=20261130224622"></script>
-<script src="js/study.js?v=20261130224622"></script>
-<script src="js/profile.js?v=20261130224622"></script>
-<script src="js/net.js?v=20261130224622"></script>
-<script src="js/chat.js?v=20261130224622"></script>
-<script src="js/app.js?v=20261130224622"></script>
+<script src="js/firebase-config.js?v=20261130230041"></script>
+<script type="module" src="js/cloud-boot.js?v=20261130230041"></script>
+<script src="js/util.js?v=20261130230041"></script>
+<script src="js/music.js?v=20261130230041"></script>
+<script src="js/content.js?v=20261130230041"></script>
+<script src="js/store.js?v=20261130230041"></script>
+<script src="js/rules.js?v=20261130230041"></script>
+<script src="js/geometry.js?v=20261130230041"></script>
+<script src="js/landmarks.js?v=20261130230041"></script>
+<script src="js/rooms.js?v=20261130230041"></script>
+<script src="js/avatar.js?v=20261130230041"></script>
+<script src="js/map3d.js?v=20261130230041"></script>
+<script src="js/study.js?v=20261130230041"></script>
+<script src="js/profile.js?v=20261130230041"></script>
+<script src="js/net.js?v=20261130230041"></script>
+<script src="js/chat.js?v=20261130230041"></script>
+<script src="js/app.js?v=20261130230041"></script>
 </body>
 </html>

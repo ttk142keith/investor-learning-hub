@@ -9,15 +9,20 @@
      state    vị trí và trang phục (gửi khi đổi, tối thiểu 2 giây/lần)
      hello    vừa vào phố, nhờ mọi người gửi lại state · bye  rời phố
      chat-req / chat-acc / chat-dec / chat-msg {text} / chat-end */
+/* Có tài khoản Firebase và đã cấu hình databaseURL: dùng "phố trực tuyến" (Cloud.street, Realtime Database)
+   thay cho BroadcastChannel, để người ở máy khác cũng thấy nhau. Chế độ này chỉ có vị trí và nhân vật,
+   CHƯA có trò chuyện (chờ ý kiến pháp lý). Trạng thái chỉ gửi khi đổi, tối đa 2 giây một lần; máy chủ tự
+   xoá người rời trang, nên không cần gói hello/bye và không tự bỏ người đứng yên. */
 const Net = (() => {
   const id = 'u' + Math.random().toString(36).slice(2, 10);
   const peers = new Map(), handlers = {};
-  let ch = null, getState = null, lastSent = '', lastAt = 0, started = false;
+  let ch = null, getState = null, lastSent = '', lastAt = 0, started = false, cloud = false;
   const emit = (e, x) => (handlers[e] || []).forEach(f => { try { f(x); } catch (err) { console.error(err); } });
 
   function post(msg) {
     msg.from = id;
     if (msg.to && Bots.has(msg.to)) { Bots.handle(msg); return; }
+    if (cloud) { if (msg.t === 'state' && msg.s) Cloud.street.send(msg.s); return; }   // chỉ gửi vị trí; không chat
     if (ch) ch.postMessage(msg);
   }
   function receive(msg) {
@@ -26,7 +31,7 @@ const Net = (() => {
       const isNew = !peers.has(msg.from);
       const p = Object.assign(peers.get(msg.from) || {}, clean(msg.s), { id: msg.from, last: Date.now(), bot: !!msg.bot });
       peers.set(msg.from, p); emit('peer', p);
-      if (isNew && !msg.bot) sendState(true);
+      if (isNew && !msg.bot && !cloud) sendState(true);
       return;
     }
     if (msg.t === 'hello') { sendState(true); return; }   // người mới vào phố: gửi lại state của mình
@@ -48,25 +53,38 @@ const Net = (() => {
   function sendState(force) {
     if (!getState) return; const s = getState(); if (!s) return;
     const j = JSON.stringify(s), now = Date.now();
-    if (!force && j === lastSent && now - lastAt < 2000) return;
+    if (cloud) { if (j === lastSent || (!force && now - lastAt < 2000)) return; }   // chỉ khi đổi, tối đa 2 giây/lần
+    else if (!force && j === lastSent && now - lastAt < 2000) return;
     lastSent = j; lastAt = now; post({ t: 'state', s });
   }
   function start(stateFn) {
     if (started) return; started = true; getState = stateFn;
-    if ('BroadcastChannel' in window) { try { ch = new BroadcastChannel('game-investor-city'); ch.onmessage = e => receive(e.data); } catch (e) { ch = null; } }
-    post({ t: 'hello' }); sendState(true);
+    cloud = !!(window.Cloud && Cloud.street && Cloud.street.ready());
+    if (cloud) {
+      Cloud.street.join(
+        (pid, s) => receive({ t: 'state', from: pid, s }),
+        pid => drop(pid)
+      ).catch(e => { console.warn('Không vào được phố trực tuyến:', e); });
+      window.addEventListener('pagehide', () => Cloud.street.leave());
+    } else {
+      if ('BroadcastChannel' in window) { try { ch = new BroadcastChannel('game-investor-city'); ch.onmessage = e => receive(e.data); } catch (e) { ch = null; } }
+      post({ t: 'hello' });
+      window.addEventListener('pagehide', () => post({ t: 'bye' }));
+    }
+    sendState(true);
     setInterval(() => {
       sendState(false);
+      if (cloud) return;
       const now = Date.now(); peers.forEach((p, k) => { if (!p.bot && now - p.last > 6000) drop(k); });
     }, 200);
-    window.addEventListener('pagehide', () => post({ t: 'bye' }));
   }
   function on(e, f) { (handlers[e] = handlers[e] || []).push(f); }
 
   return {
     id, peers, on, start, drop, sendState, receive,
     send: (to, t, data) => post(Object.assign({ t, to }, data || {})),
-    online: () => !!ch
+    online: () => !!ch || cloud,
+    chatOff: () => cloud            // phố trực tuyến chưa có trò chuyện
   };
 })();
 

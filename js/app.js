@@ -39,9 +39,19 @@ const App = (() => {
     };
   }
 
+  /* Thông báo trên thẻ đăng nhập (bị chặn, đóng đăng ký…) rồi quay về nút Google */
+  function loginNotice(msg) {
+    login(); $('#lgErr0').textContent = msg; $('#lgErr0').hidden = false;
+  }
+
   /* Tài khoản Google chưa có hồ sơ: hỏi tuổi và xin đồng ý trước khi tạo hồ sơ */
-  function consentStep() {
+  async function consentStep() {
     const C = window.FIREBASE_CONFIG || {};
+    if (!(await cloud.signupOpen())) {             // quản trị đã đóng đăng ký mới
+      await cloud.discardNew(); Store.useAccount(null);
+      loginNotice('Trang đang tạm ngừng nhận tài khoản mới. Tài khoản đăng nhập vừa tạo đã được xoá, không có dữ liệu nào được lưu.');
+      return;
+    }
     screen('scrLogin');
     $('#lgStart').hidden = true; $('#lgStep1').hidden = false; $('#lgBye').hidden = true;
     $('#lgWho').textContent = cloud.email() || 'Google';
@@ -72,6 +82,12 @@ const App = (() => {
 
   /* Sau khi đăng nhập: có hồ sơ thì vào phố; chưa có thì hỏi tuổi + đồng ý rồi tạo nhân vật */
   async function afterSignIn() {
+    if (await cloud.banned()) {
+      const C = window.FIREBASE_CONFIG || {};
+      await cloud.signOut(); Store.useAccount(null); $('#boot').hidden = true;
+      loginNotice('Tài khoản này đã bị khoá. Cần hỗ trợ, liên hệ ' + (C.contactEmail || 'chủ trang') + '.');
+      return;
+    }
     Store.useAccount(cloud.uid());
     Store.load();                                   // bộ nhớ đệm của tài khoản này (nếu có)
     let remote;
@@ -87,6 +103,14 @@ const App = (() => {
     }
     if (remote !== undefined) { cloud.startSync(); Store.onSaved = st => cloud.queue(st); }
     $('#boot').hidden = true; enterCity();
+    streetNotice();
+  }
+  /* Người đã đồng ý bản 1.0 (trước khi có phố trực tuyến): báo một lần trên máy này */
+  function streetNotice() {
+    if (!cloud.street.ready()) return;
+    const k = 'gi_street_note_' + cloud.uid();
+    try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
+    modal('<h2>Phố đã có người thật</h2><p>Từ nay, khi bạn đang mở trang, <b>tên hiển thị, nhân vật, bậc và vị trí trên phố</b> của bạn hiện cho người khác đang online, và bạn cũng thấy họ. Rời trang thì tự xoá, không lưu lại. Email không bao giờ hiện.</p><p class="small muted">Muốn đổi tên hiển thị: Nhà của bạn → Tên hiển thị. Không muốn xuất hiện: Nhà của bạn → Xoá tài khoản.</p>', [{ label: 'Đã hiểu', primary: true }]);
   }
 
   /* ---------- Tạo nhân vật ---------- */
@@ -118,6 +142,7 @@ const App = (() => {
         catch (e) { $('#onbGo').disabled = false; $('#onbErr').textContent = 'Không tạo được hồ sơ trên máy chủ: ' + (e.code || e.message); $('#onbErr').hidden = false; console.error(e); return; }
         $('#onbGo').disabled = false; consent = null;
         cloud.startSync(); Store.onSaved = st => cloud.queue(st);
+        try { localStorage.setItem('gi_street_note_' + cloud.uid(), '1'); } catch (e) { /* đã đọc ở màn đồng ý */ }
       }
       Store.state = base;
       Store.save(true); onbStage.dispose(); onbStage = null; enterCity();

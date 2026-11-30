@@ -11,8 +11,17 @@ window.FIREBASE_CONFIG = {
   projectId: 'investor-learning-hub',
   appId: '1:133529563259:web:f4c80ce7ecda75e13c72de',
 
+  // Realtime Database (phố trực tuyến: thấy nhau trên phố). Để trống = tắt, mỗi người chỉ thấy mình.
+  // Firebase Console > Realtime Database > Data: đường link trên cùng, vd https://<dự-án>-default-rtdb.asia-southeast1.firebasedatabase.app
+  databaseURL: '',
+
+  // Email Google của người quản trị: thấy mục "Quản trị" trong Nhà của bạn.
+  // Phải khớp với email trong firebase/firestore.rules và firebase/database.rules.json (máy chủ kiểm lại).
+  adminEmails: ['ttk.142510@gmail.com'],
+
   // Tăng mỗi khi sửa chữ trên màn đồng ý; mỗi hồ sơ lưu phiên bản người đó đã đồng ý.
-  consentVersion: '1.0',
+  // 1.1 (30/11/2026): thêm dòng "Hiện cho người khác" (phố trực tuyến).
+  consentVersion: '1.1',
 
   // Hiện trên màn đồng ý. Điền trước khi mời người khác dùng.
   ownerName: 'Vincent Tran',               // họ và tên chủ trang

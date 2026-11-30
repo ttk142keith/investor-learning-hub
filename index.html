@@ -16,12 +16,20 @@
 <body class="giay"><!-- giay = màn học kiểu Trang giấy (xem cuối css/app.css) -->
 <div id="boot" class="boot"><div class="boot-card"><div class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></div><h1>Game Investor</h1><p id="bootMsg">Đang nạp thành phố…</p></div></div>
 
-<!-- Đăng nhập (chỉ khi có cấu hình Firebase): tuổi → đồng ý → nút Google -->
-<section id="scrLogin" class="screen" hidden>
-  <div class="login">
+<!-- Đăng nhập (chỉ khi có cấu hình Firebase). Thẻ ở giữa màn hình, nền đổi sau (biến --login-bg trong css/app.css).
+     Bước 1: nút Google → đã có hồ sơ thì vào thẳng. Tài khoản mới: hỏi tuổi + đồng ý (lgStep1) rồi mới tạo hồ sơ. -->
+<section id="scrLogin" class="screen login-screen" hidden>
+  <div class="login-card">
     <h1>Game Investor</h1>
-    <p class="muted">Trang luyện thi chứng chỉ ngành chứng khoán, miễn phí, không quảng cáo. Đăng nhập để lưu tiến độ và học tiếp trên mọi máy.</p>
-    <div id="lgStep1">
+    <p class="login-sub">Ôn thi CCCM &amp; CCHN · miễn phí, không quảng cáo</p>
+    <div id="lgStart">
+      <button class="btn primary big lg-google" id="lgGoogle"><span class="g-mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 2.9-2.2 5.4-4.7 7.1l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.5z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg></span>Đăng nhập bằng Google</button>
+      <p class="err" id="lgErr0" hidden></p>
+      <p class="login-foot">Đã có tài khoản thì vào thẳng. Lần đầu đăng nhập sẽ được hỏi tuổi và đồng ý trước khi tạo hồ sơ.<br>Đang mở trong Zalo, Facebook: chọn "Mở bằng trình duyệt" trước.</p>
+    </div>
+    <div id="lgStep1" hidden>
+      <h2 class="login-h2">Tạo hồ sơ mới</h2>
+      <p class="small">Tài khoản <b id="lgWho"></b> chưa có hồ sơ trên trang này.</p>
       <label class="fld">Năm sinh<span class="small muted"> · chỉ để kiểm tra đủ 18 tuổi, không lưu</span>
         <input id="lgYear" inputmode="numeric" maxlength="4" placeholder="1995" autocomplete="off"></label>
       <details class="lg-sum" open><summary>Trước khi tạo tài khoản</summary>
@@ -39,12 +47,11 @@
       <label class="check"><input type="checkbox" id="lgTransfer"> <span><b>(Bắt buộc)</b> Tôi đồng ý để dữ liệu của tôi được chuyển ra nước ngoài và được Google (Firebase) lưu trữ, xử lý cho mục đích trên.</span></label>
       <p class="err" id="lgErr" hidden></p>
       <div class="row">
-        <button class="btn primary big" id="lgGo" disabled>Tiếp tục với Google</button>
+        <button class="btn primary big" id="lgGo" disabled>Đồng ý và tạo hồ sơ</button>
         <button class="btn big" id="lgNo">Không đồng ý</button>
       </div>
-      <p class="small muted">Bấm "Tiếp tục với Google" sẽ mở cửa sổ của Google để chọn tài khoản. Đang mở trong Zalo hay Facebook thì chọn "Mở bằng trình duyệt" (Chrome, Safari) trước.</p>
     </div>
-    <div id="lgBye" hidden><p>Bạn chưa đồng ý nên chưa tạo tài khoản. Không có dữ liệu nào được lưu.</p><button class="btn" id="lgBack">← Quay lại</button></div>
+    <div id="lgBye" hidden><p>Bạn chưa đồng ý nên chưa tạo hồ sơ. Tài khoản đăng nhập vừa tạo đã được xoá, không có dữ liệu học nào được lưu.</p><button class="btn" id="lgBack">← Quay lại</button></div>
   </div>
 </section>
 

@@ -64,10 +64,21 @@ button { font: inherit; color: inherit; }
 .logo-mark i { width: 7px; height: 13px; background: #DFBC71; transform: skewY(-10deg); }
 .logo-mark i:nth-child(2) { height: 20px; } .logo-mark i:nth-child(3) { height: 27px; }
 
-/* Đăng nhập (Firebase) */
-.login { max-width: 620px; margin: 0 auto; padding: 32px 16px 48px; }
-.login h1 { font: 500 clamp(28px, 3.4vw, 42px)/1.08 var(--serif); letter-spacing: -.035em; margin-bottom: 10px; }
-.lg-sum { margin: 14px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+/* Đăng nhập (Firebase): thẻ ở giữa màn hình. Đổi nền ở --login-bg. */
+.login-screen { --login-bg: linear-gradient(135deg, #1E5546 0%, #2E7A62 100%);
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--login-bg); }
+.login-card { width: 100%; max-width: 380px; padding: 30px 26px 24px; border-radius: 16px; background: var(--surface); color: var(--text);
+  box-shadow: 0 18px 48px rgba(0,0,0,.28); }
+.login-card:has(#lgStep1:not([hidden])) { max-width: 520px; }
+.login-card h1 { font: 600 24px/1.2 var(--serif); letter-spacing: -.02em; margin: 0 0 4px; }
+.login-sub { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+.login-h2 { font-size: 18px; margin: 4px 0 6px; }
+.login-foot { color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: center; margin: 22px 0 0; }
+.lg-google { width: 100%; border-radius: 10px; gap: 10px; }
+.g-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; flex: none; }
+.login-card .err { margin: 10px 0 0; }
+.login-card .row .btn { flex: 1; border-radius: 10px; }
+.lg-sum { margin: 14px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); max-height: 240px; overflow: auto; }
 .lg-sum summary { cursor: pointer; font-weight: 600; }
 .lg-sum ul { margin: 8px 0 0; padding-left: 18px; }
 .lg-sum li { margin: 6px 0; }

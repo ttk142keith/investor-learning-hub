@@ -26,40 +26,51 @@ const App = (() => {
     }).catch(e => bootFail('Lỗi khởi động', e));
   }
 
-  /* ---------- Đăng nhập: tuổi → đồng ý → nút Google ---------- */
+  /* ---------- Đăng nhập: nút Google → có hồ sơ thì vào thẳng; tài khoản mới thì tuổi + đồng ý ---------- */
   function login() {
+    screen('scrLogin');
+    $('#lgStart').hidden = false; $('#lgStep1').hidden = true; $('#lgBye').hidden = true; $('#lgErr0').hidden = true;
+    $('#lgGoogle').disabled = false;
+    $('#lgGoogle').onclick = () => {
+      $('#lgGoogle').disabled = true; $('#lgErr0').hidden = true;
+      cloud.signInGoogle()
+        .then(() => { $('#boot').hidden = false; $('#bootMsg').textContent = 'Đang tải tiến độ…'; return afterSignIn(); })
+        .catch(e => { $('#boot').hidden = true; $('#lgGoogle').disabled = false; $('#lgErr0').textContent = 'Đăng nhập không thành công: ' + cloud.errorText(e); $('#lgErr0').hidden = false; console.error(e); });
+    };
+  }
+
+  /* Tài khoản Google chưa có hồ sơ: hỏi tuổi và xin đồng ý trước khi tạo hồ sơ */
+  function consentStep() {
     const C = window.FIREBASE_CONFIG || {};
     screen('scrLogin');
+    $('#lgStart').hidden = true; $('#lgStep1').hidden = false; $('#lgBye').hidden = true;
+    $('#lgWho').textContent = cloud.email() || 'Google';
     $('#lgOwner').textContent = C.ownerName || '[Họ và tên chủ trang]';
     $('#lgEmail').textContent = C.contactEmail || '[email liên hệ]';
     $('#lgRegion').textContent = C.region || '[vùng lưu Firestore]';
-    $('#lgStep1').hidden = false; $('#lgBye').hidden = true;
     const boxes = ['#lgTerms', '#lgPrivacy', '#lgTransfer'].map(s => $(s));
     const yearOk = () => { const y = +$('#lgYear').value, now = new Date().getFullYear(); return /^\d{4}$/.test($('#lgYear').value) && y > now - 120 && y <= now; };
     const check = () => { $('#lgErr').hidden = true; $('#lgGo').disabled = !(yearOk() && boxes.every(b => b.checked)); };
     $('#lgYear').oninput = check; boxes.forEach(b => { b.onchange = check; }); check();
-    $('#lgNo').onclick = () => { $('#lgStep1').hidden = true; $('#lgBye').hidden = false; consent = null; };
-    $('#lgBack').onclick = () => { $('#lgStep1').hidden = false; $('#lgBye').hidden = true; };
-    const under18 = () => { $('#lgYear').value = ''; check(); showLgErr('Trang chỉ dành cho người từ đủ 18 tuổi. Không có dữ liệu nào được lưu.'); };
+    const accept = () => { $('#lgYear').value = ''; consent = { version: cloud.consentVersion }; Store.state = Store.blank(); onboard(); };   // không giữ năm sinh
+    // Từ chối (kể cả chưa đủ 18): xoá tài khoản đăng nhập vừa tạo; chưa có dữ liệu học nào trên máy chủ
+    const refuse = msg => {
+      $('#lgYear').value = ''; boxes.forEach(b => { b.checked = false; }); consent = null;
+      cloud.discardNew().finally(() => { Store.useAccount(null); $('#lgStep1').hidden = true; $('#lgBye').hidden = false; $('#lgBye p').textContent = msg || 'Bạn chưa đồng ý nên chưa tạo hồ sơ. Tài khoản đăng nhập vừa tạo đã được xoá, không có dữ liệu học nào được lưu.'; });
+    };
+    $('#lgNo').onclick = () => refuse();
+    $('#lgBack').onclick = () => login();
+    const under18 = () => refuse('Trang chỉ dành cho người từ đủ 18 tuổi. Tài khoản đăng nhập vừa tạo đã được xoá, không có dữ liệu nào được lưu.');
     $('#lgGo').onclick = () => {
       const age = new Date().getFullYear() - +$('#lgYear').value;
       if (age < 18) { under18(); return; }
-      // Sinh năm (năm nay - 18) thì có thể chưa qua sinh nhật: hỏi thêm. Nút trong hộp thoại cũng là một lần bấm, nên cửa sổ Google vẫn mở được.
-      if (age === 18) { modal('<h2>Bạn đã đủ 18 tuổi chưa?</h2><p>Bạn sinh năm ' + (new Date().getFullYear() - 18) + '. Năm nay bạn đã qua sinh nhật chưa?</p>', [{ label: 'Đã qua sinh nhật', primary: true, onClick: googleSignIn }, { label: 'Chưa', onClick: under18 }]); return; }
-      googleSignIn();
+      // Sinh năm (năm nay - 18) thì có thể chưa qua sinh nhật: hỏi thêm
+      if (age === 18) { modal('<h2>Bạn đã đủ 18 tuổi chưa?</h2><p>Bạn sinh năm ' + (new Date().getFullYear() - 18) + '. Năm nay bạn đã qua sinh nhật chưa?</p>', [{ label: 'Đã qua sinh nhật', primary: true, onClick: accept }, { label: 'Chưa', onClick: under18 }]); return; }
+      accept();
     };
   }
-  function showLgErr(msg) { $('#lgErr').textContent = msg; $('#lgErr').hidden = false; }
-  function googleSignIn() {
-    $('#lgYear').value = '';                          // không giữ năm sinh
-    consent = { version: cloud.consentVersion };
-    $('#lgGo').disabled = true;
-    cloud.signInGoogle()
-      .then(() => { $('#boot').hidden = false; $('#bootMsg').textContent = 'Đang tải tiến độ…'; return afterSignIn(); })
-      .catch(e => { $('#boot').hidden = true; consent = null; $('#lgGo').disabled = true; showLgErr('Đăng nhập không thành công: ' + cloud.errorText(e) + ' Nhập lại năm sinh để thử lại.'); console.error(e); });
-  }
 
-  /* Sau khi đăng nhập: có hồ sơ thì vào phố; chưa có thì tạo nhân vật (cần đồng ý vừa tích) */
+  /* Sau khi đăng nhập: có hồ sơ thì vào phố; chưa có thì hỏi tuổi + đồng ý rồi tạo nhân vật */
   async function afterSignIn() {
     Store.useAccount(cloud.uid());
     Store.load();                                   // bộ nhớ đệm của tài khoản này (nếu có)
@@ -72,9 +83,7 @@ const App = (() => {
     }
     if (remote) { Store.state = remote; Store.save(true); }
     if (remote === null) {                          // tài khoản mới, chưa có hồ sơ
-      if (!consent) { await cloud.signOut(); Store.useAccount(null); $('#boot').hidden = true; login(); return; }
-      Store.state = Store.blank();
-      $('#boot').hidden = true; onboard(); return;
+      $('#boot').hidden = true; consentStep(); return;
     }
     if (remote !== undefined) { cloud.startSync(); Store.onSaved = st => cloud.queue(st); }
     $('#boot').hidden = true; enterCity();

@@ -4,7 +4,8 @@
    Chỉ được nạp khi đã điền cấu hình (xem js/cloud-boot.js).
 
    Đăng nhập: chỉ Google, bằng cửa sổ bật lên của Firebase (signInWithPopup).
-   Mã của Google (apis.google.com) chỉ được nạp khi người dùng đã qua màn đồng ý và bấm "Tiếp tục với Google".
+   Người đã có hồ sơ bấm nút là vào; người mới qua màn tuổi + đồng ý rồi mới tạo hồ sơ,
+   không đồng ý thì tài khoản đăng nhập vừa tạo bị xoá (discardNew).
 
    Dữ liệu (Firestore):
      users/{uid}                 name, gender, variant, outfit, declared, settings, days, consent, createdAt, updatedAt
@@ -156,6 +157,15 @@ async function deleteAccount() {
   uid = null;
 }
 
+/* Người mới đăng nhập Google nhưng không đồng ý: chưa có dữ liệu Firestore nào; xoá luôn tài khoản
+   đăng nhập vừa tạo để Firebase Auth không giữ email. Đăng nhập đã lâu (Firebase đòi đăng nhập lại) thì chỉ đăng xuất. */
+async function discardNew() {
+  const u = auth.currentUser; enabled = false;
+  if (!u) return false;
+  try { await deleteUser(u); uid = null; return true; }
+  catch (e) { await signOut(auth); uid = null; return false; }
+}
+
 /* Lỗi Firebase → câu dễ hiểu */
 function errorText(e) {
   const c = (e && e.code) || '';
@@ -176,5 +186,5 @@ window.Cloud = {
   email: () => (auth.currentUser && auth.currentUser.email) || '',
   signInGoogle, load, create, errorText,
   startSync() { enabled = true; },
-  queue, flush, signOut: leave, deleteAccount
+  queue, flush, signOut: leave, deleteAccount, discardNew
 };

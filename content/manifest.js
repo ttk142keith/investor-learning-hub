@@ -1,0 +1,1 @@
+GI_SRC.manifest={sourceBuild:'2026-11-12',extracted:'2026-11-13 17:07',files:['subjects.js','coban.js','phapluat.js','moigioi.js','phantich.js','baolanh.js','bctc.js','quanlyquy.js','qtct.js','phaisinh.js','cchn.js','cchnqlq.js']};

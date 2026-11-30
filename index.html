@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<!-- CSP: trình duyệt chỉ chạy mã, nạp CSS từ chính trang; không script viết thẳng trong trang, không style="..." trong HTML.
+     Khi đưa lên Cloudflare: chép chính sách này sang file _headers và thêm frame-ancestors 'none' (thẻ meta không đặt được mục đó). -->
+<!-- Firebase (như app Sân 8): SDK từ www.gstatic.com/firebasejs; cửa sổ đăng nhập Google cần apis.google.com và khung
+     <dự án>.firebaseapp.com; Auth gọi identitytoolkit, securetoken; Firestore gọi firestore.googleapis.com. Ngoài các mục đó vẫn chỉ 'self'.
+     GitHub Pages không đặt được header, nên CSP nằm ở thẻ meta này (không có frame-ancestors). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; media-src 'self'; object-src 'none'; frame-src https://*.firebaseapp.com https://*.web.app https://accounts.google.com; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Game Investor</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="giay"><!-- giay = màn học kiểu Trang giấy (xem cuối css/app.css) -->
+<div id="boot" class="boot"><div class="boot-card"><div class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></div><h1>Game Investor</h1><p id="bootMsg">Đang nạp thành phố…</p></div></div>
+
+<!-- Đăng nhập (chỉ khi có cấu hình Firebase): tuổi → đồng ý → nút Google -->
+<section id="scrLogin" class="screen" hidden>
+  <div class="login">
+    <h1>Game Investor</h1>
+    <p class="muted">Trang luyện thi chứng chỉ ngành chứng khoán, miễn phí, không quảng cáo. Đăng nhập để lưu tiến độ và học tiếp trên mọi máy.</p>
+    <div id="lgStep1">
+      <label class="fld">Năm sinh<span class="small muted"> · chỉ để kiểm tra đủ 18 tuổi, không lưu</span>
+        <input id="lgYear" inputmode="numeric" maxlength="4" placeholder="1995" autocomplete="off"></label>
+      <details class="lg-sum" open><summary>Trước khi tạo tài khoản</summary>
+        <ul class="small">
+          <li><b>Ai chịu trách nhiệm:</b> <span id="lgOwner"></span>, cá nhân, là bên kiểm soát và xử lý dữ liệu cá nhân của bạn. Liên hệ: <span id="lgEmail"></span>.</li>
+          <li><b>Chủ trang nhận:</b> địa chỉ email và mã tài khoản Google (tên và ảnh Google có trong vé đăng nhập nhưng không dùng, không lưu, không hiện cho ai); tên hiển thị bạn tự đặt; nhân vật; tiến độ học và kết quả thi. Không hỏi số điện thoại, giấy tờ.</li>
+          <li><b>Để làm gì:</b> tạo và giữ tài khoản, lưu tiến độ, bảo vệ tài khoản, trả lời yêu cầu của bạn. Không bán dữ liệu, không quảng cáo, không dùng công cụ theo dõi.</li>
+          <li><b>Lưu ở đâu:</b> Google Firebase (Google LLC, Hoa Kỳ): tài khoản đăng nhập lưu ở Hoa Kỳ, tiến độ lưu ở <span id="lgRegion"></span>.</li>
+          <li><b>Giữ bao lâu:</b> tới khi bạn xoá tài khoản (nút "Xoá tài khoản" trong Nhà của bạn).</li>
+          <li><b>Quyền của bạn:</b> xem, sửa, tải về, xoá dữ liệu; rút đồng ý (tức là xoá tài khoản); khiếu nại.</li>
+        </ul>
+      </details>
+      <label class="check"><input type="checkbox" id="lgTerms"> <span><b>(Bắt buộc)</b> Tôi đã đọc và đồng ý với Điều khoản sử dụng.</span></label>
+      <label class="check"><input type="checkbox" id="lgPrivacy"> <span><b>(Bắt buộc)</b> Tôi đồng ý để chủ trang xử lý dữ liệu cá nhân của tôi như tóm tắt trên, cho mục đích cung cấp dịch vụ học có tài khoản.</span></label>
+      <label class="check"><input type="checkbox" id="lgTransfer"> <span><b>(Bắt buộc)</b> Tôi đồng ý để dữ liệu của tôi được chuyển ra nước ngoài và được Google (Firebase) lưu trữ, xử lý cho mục đích trên.</span></label>
+      <p class="err" id="lgErr" hidden></p>
+      <div class="row">
+        <button class="btn primary big" id="lgGo" disabled>Tiếp tục với Google</button>
+        <button class="btn big" id="lgNo">Không đồng ý</button>
+      </div>
+      <p class="small muted">Bấm "Tiếp tục với Google" sẽ mở cửa sổ của Google để chọn tài khoản. Đang mở trong Zalo hay Facebook thì chọn "Mở bằng trình duyệt" (Chrome, Safari) trước.</p>
+    </div>
+    <div id="lgBye" hidden><p>Bạn chưa đồng ý nên chưa tạo tài khoản. Không có dữ liệu nào được lưu.</p><button class="btn" id="lgBack">← Quay lại</button></div>
+  </div>
+</section>
+
+<!-- Tạo nhân vật -->
+<section id="scrOnboard" class="screen" hidden>
+  <div class="onb">
+    <div class="onb-preview"><div id="onbStage" class="avatar-stage"></div></div>
+    <div class="onb-form">
+      <h1>Chào mừng tới Game Investor</h1>
+      <p class="muted">Tạo nhân vật để bắt đầu. Mỗi câu trả lời đúng là một viên gạch xây toà nhà của bạn.</p>
+      <label class="fld">Tên hiển thị<input id="onbName" maxlength="24" placeholder="Nguyễn An" autocomplete="nickname"></label>
+      <p class="err" id="onbErr" hidden></p>
+      <label class="check" id="onbMigrate" hidden><input type="checkbox" id="onbMigrateCb" checked> <span>Đưa tiến độ đang có trên trình duyệt này (<b id="onbMigrateName"></b>) vào tài khoản</span></label>
+      <div class="fld">Nhân vật
+        <div class="seg" id="onbGender"><button data-g="m" class="on">Nam</button><button data-g="f">Nữ</button></div>
+      </div>
+      <div class="fld">Màu áo
+        <div class="swatches" id="onbVariant"></div>
+      </div>
+      <button class="btn primary big" id="onbGo">Vào thành phố</button>
+    </div>
+  </div>
+</section>
+
+<!-- Bản đồ -->
+<section id="scrMap" class="screen" hidden>
+  <div id="mapStage" class="map-stage"></div>
+  <div id="mapLabels" class="map-labels" aria-hidden="true"></div>
+  <header class="hud">
+    <span class="brand" aria-hidden="true"><i class="mark"><i></i><i></i><i></i></i><span>Game Investor</span></span>
+    <button class="hud-me" id="hudMe" aria-label="Mở Nhà của bạn">
+      <span class="hud-ava" id="hudAva"></span>
+      <span class="hud-txt"><b id="hudName"></b><small id="hudRank"></small></span>
+    </button>
+    <div class="hud-bar" title="Tiến độ lên bậc tiếp theo"><div id="hudBarFill"></div></div>
+    <div class="hud-stats"><span id="hudXp"></span><span id="hudStreak"></span><span id="hudFloors"></span><span id="hudOnline"></span></div>
+    <button class="snd-btn" data-snd type="button"></button>
+  </header>
+  <div class="compass" aria-hidden="true"><span>B</span><i id="mapNeedle"></i></div>
+  <div class="map-tools">
+    <button class="btn" id="btnList">Danh sách toà nhà</button>
+    <span class="view-tools">
+      <button class="btn icon round" id="btnRotL" aria-label="Xoay trái" title="Xoay trái">↶</button>
+      <button class="btn icon round" id="btnView" aria-label="Góc nhìn ban đầu" title="Góc nhìn ban đầu">◎</button>
+      <button class="btn icon round" id="btnRotR" aria-label="Xoay phải" title="Xoay phải">↷</button>
+    </span>
+    <button class="btn icon" id="btnZoomIn" aria-label="Phóng to">+</button>
+    <button class="btn icon" id="btnZoomOut" aria-label="Thu nhỏ">−</button>
+  </div>
+  <p class="map-hint" id="mapHint">Chạm vào toà nhà để vào học · kéo ngang để xoay · chạm vào người khác để lại gần trò chuyện.</p>
+</section>
+
+<!-- Bên trong toà nhà -->
+<section id="scrStudy" class="screen" hidden>
+  <header class="st-head">
+    <button class="btn" id="stBack">← Ra phố</button>
+    <div class="st-title"><h1 id="stName"></h1><div id="stMeta" class="muted small"></div></div>
+    <button class="snd-btn" data-snd type="button"></button>
+  </header>
+  <div class="st-floor" id="stFloor"></div>
+  <nav class="tabs" id="stTabs" role="tablist"></nav>
+  <main id="stBody" class="st-body"></main>
+</section>
+
+<!-- Lớp phủ: hồ sơ, danh sách, hộp thoại -->
+<div id="panel" class="panel" hidden><div class="panel-card" role="dialog" aria-modal="true"><button class="panel-x" id="panelX" aria-label="Đóng">×</button><div id="panelBody"></div></div></div>
+<div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" id="modalCard"></div></div>
+<aside id="chat" class="chat" aria-label="Trò chuyện">
+  <header class="chat-h"><b id="chatName"></b><button class="chat-x" id="chatX" aria-label="Kết thúc trò chuyện">×</button></header>
+  <div id="chatLog" class="chat-log" aria-live="polite"></div>
+  <form id="chatForm" class="chat-f"><input id="chatIn" maxlength="200" placeholder="Nhập lời nhắn…" autocomplete="off" aria-label="Lời nhắn"><button class="btn primary">Gửi</button></form>
+</aside>
+<!-- Làm từng câu (tab Luyện đề): thanh Trước / Câu x/y / Sau cố định ở đáy màn hình -->
+<div class="one-bar" id="oneBar"><div class="ob-in">
+  <button class="btn" id="onePrev" type="button">← Trước</button>
+  <button class="ob-n" id="oneN" type="button" aria-live="polite"></button>
+  <button class="btn primary" id="oneNext" type="button">Sau →</button>
+</div></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<!-- Đồ hoạ 3D tự vẽ (js/geometry.js), không cần thư viện ngoài nên chạy được khi không có mạng.
+     Bản dùng three.js + khối vuông đã sao lưu ở D:\Claude\OnTapCccm\_Backup\onedrive\Game Investor\2026-11-16_ban-voxel-truoc-doi-do-hoa\ -->
+<script src="js/firebase-config.js"></script>
+<script type="module" src="js/cloud-boot.js"></script>
+<script src="js/util.js"></script>
+<script src="js/music.js"></script>
+<script src="js/content.js"></script>
+<script src="js/store.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/geometry.js"></script>
+<script src="js/landmarks.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/avatar.js"></script>
+<script src="js/map3d.js"></script>
+<script src="js/study.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/net.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

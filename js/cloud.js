@@ -1,0 +1,180 @@
+/* ============ TÀI KHOẢN VÀ ĐỒNG BỘ (Firebase) ============
+   Cùng cách vận hành với app Sân 8 Tao Đàn: Firebase Auth + Firestore, SDK nạp từ gstatic,
+   cấu hình ở js/firebase-config.js, luật bảo mật ở firebase/firestore.rules (dán vào Firebase Console).
+   Chỉ được nạp khi đã điền cấu hình (xem js/cloud-boot.js).
+
+   Đăng nhập: chỉ Google, bằng cửa sổ bật lên của Firebase (signInWithPopup).
+   Mã của Google (apis.google.com) chỉ được nạp khi người dùng đã qua màn đồng ý và bấm "Tiếp tục với Google".
+
+   Dữ liệu (Firestore):
+     users/{uid}                 name, gender, variant, outfit, declared, settings, days, consent, createdAt, updatedAt
+     users/{uid}/subjects/{sid}  stats, maxFloor, read, tests, hinted, pos?, updatedAt
+   Không chép email, tên hay ảnh Google vào Firestore (Firebase Auth đã giữ email).
+
+   Đồng bộ: Store.save() ghi localStorage như cũ rồi gọi Cloud.queue(); tối đa 30 giây một lần
+   (và khi ẩn/rời trang) chỉ gửi phần đã đổi (hồ sơ, hoặc từng môn) trong một lô ghi.
+   Mở app: bản trên máy chủ thắng. */
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
+import {
+  initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver,
+  onAuthStateChanged, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signOut, deleteUser
+} from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
+import {
+  initializeFirestore, doc, getDoc, getDocs, collection, writeBatch, serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+
+const C = window.FIREBASE_CONFIG || {};
+const app = initializeApp({ apiKey: C.apiKey, authDomain: C.authDomain, projectId: C.projectId, appId: C.appId });
+// Không gắn popupRedirectResolver lúc khởi tạo: mã Google chỉ nạp khi bấm đăng nhập
+const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+auth.languageCode = 'vi';
+const db = initializeFirestore(app, {});
+
+const provider = () => { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return p; };
+
+let uid = null;
+const ready = new Promise(res => { const off = onAuthStateChanged(auth, u => { uid = u ? u.uid : null; off(); res(u); }); });
+onAuthStateChanged(auth, u => { uid = u ? u.uid : null; });
+
+const userRef = () => doc(db, 'users', uid);
+const subRef = sid => doc(db, 'users', uid, 'subjects', sid);
+
+/* ---------- Chuyển đổi giữa Store.state và tài liệu Firestore ---------- */
+function userFields(st) {
+  const p = st.profile, settings = { mapZoom: st.mapZoom };
+  if (Number.isFinite(st.mapAngle)) settings.mapAngle = st.mapAngle;
+  if (st.practiceMode === 'one' || st.practiceMode === 'list') settings.practiceMode = st.practiceMode;
+  return { name: p.name, gender: p.gender, variant: p.variant | 0, outfit: p.outfit || null, declared: !!p.declared, settings, days: st.days || {} };
+}
+function subjFields(s) {
+  const o = { stats: s.stats || {}, maxFloor: s.maxFloor | 0, read: s.read || [], tests: s.tests || [], hinted: !!s.hinted };
+  if (s.pos != null) o.pos = s.pos;
+  return o;
+}
+const tsIso = t => (t && typeof t.toDate === 'function') ? t.toDate().toISOString() : null;
+
+/* Chữ ký của phần đã có trên máy chủ, để chỉ gửi phần đổi */
+let sig = { user: '', subj: {} };
+function signature(st) {
+  const s = { user: JSON.stringify(userFields(st)), subj: {} };
+  Object.keys(st.subj || {}).forEach(k => { s.subj[k] = JSON.stringify(subjFields(st.subj[k])); });
+  return s;
+}
+
+/* ---------- Đọc. Trả null nếu tài khoản chưa có hồ sơ ---------- */
+async function load() {
+  if (!uid) throw new Error('Chưa đăng nhập.');
+  const u = await getDoc(userRef());
+  if (!u.exists()) return null;
+  const d = u.data(), subs = await getDocs(collection(db, 'users', uid, 'subjects'));
+  const raw = {
+    v: 1,
+    profile: { name: d.name, gender: d.gender, variant: d.variant, outfit: d.outfit || null, declared: d.declared === true, createdAt: tsIso(d.createdAt) },
+    subj: {}, days: d.days || {},
+    mapZoom: d.settings && d.settings.mapZoom != null ? d.settings.mapZoom : 1
+  };
+  if (d.settings && Number.isFinite(d.settings.mapAngle)) raw.mapAngle = d.settings.mapAngle;
+  if (d.settings && d.settings.practiceMode) raw.practiceMode = d.settings.practiceMode;
+  subs.forEach(s => { const x = Object.assign({}, s.data()); delete x.updatedAt; raw.subj[s.id] = x; });
+  const r = Store.clean(raw);
+  if (r.errors.length) console.warn('Bỏ qua phần dữ liệu trên máy chủ không hợp lệ:', r.errors);
+  sig = signature(r.state);
+  return r.state;
+}
+
+/* ---------- Tạo hồ sơ lần đầu, kèm biên nhận đồng ý ---------- */
+async function create(st, consentVersion) {
+  if (!uid) throw new Error('Chưa đăng nhập.');
+  const b = writeBatch(db);
+  b.set(userRef(), Object.assign(userFields(st), {
+    consent: { version: String(consentVersion || C.consentVersion || '1.0'), adult: true, terms: true, privacy: true, transfer: true, at: serverTimestamp() },
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  Object.keys(st.subj || {}).forEach(k => b.set(subRef(k), Object.assign(subjFields(st.subj[k]), { updatedAt: serverTimestamp() })));
+  await b.commit();
+  sig = signature(st);
+}
+
+/* ---------- Gửi thay đổi (gộp, chỉ phần đổi, thử lại khi lỗi) ----------
+   Gửi tối đa 30 giây một lần trong lúc học, và gửi ngay khi ẩn hoặc rời trang.
+   Gói miễn phí của Firestore cho 20.000 lượt ghi mỗi ngày; một giờ học tốn khoảng 120–240 lượt. */
+const PUSH_EVERY = 30000;
+let timer = 0, busy = false, again = false, latest = null, lastWarn = 0, enabled = false;
+function queue(st) {
+  if (!enabled || !uid || !st || !st.profile) return;
+  latest = st;
+  if (!timer) timer = setTimeout(() => { timer = 0; push(); }, PUSH_EVERY);
+}
+async function push() {
+  if (!enabled || !uid || !latest || !latest.profile) return;
+  if (busy) { again = true; return; }
+  const now = signature(latest), b = writeBatch(db);
+  let n = 0;
+  if (now.user !== sig.user) { b.update(userRef(), Object.assign(userFields(latest), { updatedAt: serverTimestamp() })); n++; }
+  Object.keys(now.subj).forEach(k => {
+    if (now.subj[k] !== sig.subj[k]) { b.set(subRef(k), Object.assign(subjFields(latest.subj[k]), { updatedAt: serverTimestamp() })); n++; }
+  });
+  if (!n) return;
+  busy = true;
+  try {
+    await b.commit();
+    sig = now;
+  } catch (e) {
+    console.error('Không lưu được lên máy chủ:', e);
+    if (Date.now() - lastWarn > 60000) { lastWarn = Date.now(); window.toast && toast('Chưa lưu được tiến độ lên máy chủ. Sẽ thử lại; tiến độ vẫn còn trên máy này.', 'bad'); }
+    clearTimeout(timer); timer = setTimeout(() => { timer = 0; push(); }, 10000);
+  } finally {
+    busy = false;
+    if (again) { again = false; push(); }
+  }
+}
+async function flush() { clearTimeout(timer); timer = 0; await push(); }
+document.addEventListener('visibilitychange', () => { if (enabled && document.visibilityState === 'hidden') flush(); });
+window.addEventListener('pagehide', () => { if (enabled) flush(); });
+
+/* ---------- Đăng nhập, đăng xuất, xoá tài khoản ---------- */
+async function signInGoogle() {
+  const r = await signInWithPopup(auth, provider(), browserPopupRedirectResolver);
+  uid = r.user.uid; return r.user;
+}
+async function leave() {
+  await flush().catch(() => {});
+  enabled = false; sig = { user: '', subj: {} }; latest = null;
+  await signOut(auth); uid = null;
+}
+/* Xác thực lại bằng Google (Firebase đòi đăng nhập gần đây), rồi xoá tiến độ, hồ sơ, tài khoản */
+async function deleteAccount() {
+  const u = auth.currentUser; if (!u) throw new Error('Chưa đăng nhập.');
+  await reauthenticateWithPopup(u, provider(), browserPopupRedirectResolver);
+  enabled = false; clearTimeout(timer); timer = 0;
+  const subs = await getDocs(collection(db, 'users', u.uid, 'subjects'));
+  const b = writeBatch(db);
+  subs.forEach(s => b.delete(s.ref));
+  b.delete(doc(db, 'users', u.uid));
+  await b.commit();
+  await deleteUser(u);
+  uid = null;
+}
+
+/* Lỗi Firebase → câu dễ hiểu */
+function errorText(e) {
+  const c = (e && e.code) || '';
+  if (c.includes('popup-closed-by-user') || c.includes('cancelled-popup-request')) return 'Bạn đã đóng cửa sổ Google trước khi chọn tài khoản.';
+  if (c.includes('popup-blocked')) return 'Trình duyệt chặn cửa sổ bật lên. Cho phép cửa sổ bật lên cho trang này rồi bấm lại.';
+  if (c.includes('unauthorized-domain')) return 'Tên miền này chưa được thêm vào Firebase (Authentication > Settings > Authorized domains).';
+  if (c.includes('operation-not-supported') || c.includes('web-storage-unsupported')) return 'Trình duyệt này không hỗ trợ đăng nhập. Mở bằng Chrome hoặc Safari.';
+  if (c.includes('network')) return 'Không có kết nối mạng.';
+  if (c.includes('permission-denied')) return 'Máy chủ từ chối thao tác này (luật bảo mật Firestore).';
+  if (c.includes('requires-recent-login')) return 'Cần đăng nhập lại bằng Google để xác nhận.';
+  return (e && e.message) || String(e);
+}
+
+window.Cloud = {
+  ready,
+  consentVersion: String(C.consentVersion || '1.0'),
+  uid: () => uid,
+  email: () => (auth.currentUser && auth.currentUser.email) || '',
+  signInGoogle, load, create, errorText,
+  startSync() { enabled = true; },
+  queue, flush, signOut: leave, deleteAccount
+};

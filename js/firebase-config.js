@@ -13,7 +13,7 @@ window.FIREBASE_CONFIG = {
 
   // Realtime Database (phố trực tuyến: thấy nhau trên phố). Để trống = tắt, mỗi người chỉ thấy mình.
   // Firebase Console > Realtime Database > Data: đường link trên cùng, vd https://<dự-án>-default-rtdb.asia-southeast1.firebasedatabase.app
-  databaseURL: '',
+  databaseURL: 'https://investor-learning-hub-default-rtdb.asia-southeast1.firebasedatabase.app',
 
   // Email Google của người quản trị: thấy mục "Quản trị" trong Nhà của bạn.
   // Phải khớp với email trong firebase/firestore.rules và firebase/database.rules.json (máy chủ kiểm lại).
